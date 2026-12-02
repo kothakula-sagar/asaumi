@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DriveAuthPlugin.class);
         registerPlugin(BiometricLockPlugin.class);
         registerPlugin(ScreenGuardPlugin.class);
+        registerPlugin(NetworkInfoPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

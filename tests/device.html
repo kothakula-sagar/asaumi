@@ -55,6 +55,16 @@
     t = suggestions({}, null, names);
     ok(t.length >= 1, "unknown data still gives a tip");
 
+    // the network generation comes from the Android app (5G+, 5G…), never from the browser's speed class
+    state.user = { uid: null, email: "asha@example.com" };
+    state.me = { name: "Asha" };
+    state.partner = { uid: "p1", name: "Sam" };
+    state.presence = { p1: { state: "online", lastSeen: new Date(), device: { ...good, net: "cellular", gen: "5G+", eff: "4g", at: new Date() } } };
+    ok(deviceCard().includes("Mobile data (5G+)"), "shows 5G+ from the phone");
+    state.presence.p1.device = { ...good, net: "cellular", eff: "4g", at: new Date() };
+    ok(deviceCard().includes("Mobile data</span>") || /Mobile data<\/span>/.test(deviceCard()), "no generation known → just 'Mobile data', not a wrong 4G");
+    ok(!deviceCard().includes("(4G)"), "browser speed class is never shown as 4G");
+
     // render the card with a fake signed-in state (no Firebase writes: no uid → nothing is saved)
     state.user = { uid: null, email: "asha@example.com" };
     state.me = { name: "Asha" };

@@ -25,6 +25,20 @@ const local = {
 };
 let batt = null, lastWrite = 0, lastSig = "", writeTimer = 0, speedTimer = 0, conn = null;
 
+// Android app only: the real network (Wi-Fi / mobile) and generation (5G+, 5G, 4G…) from native/NetworkInfoPlugin.
+// The browser's navigator.connection.effectiveType is only a speed class and never says more than "4g".
+const NetInfo = (() => {
+  const Cap = window.Capacitor;
+  try { return Cap?.isNativePlatform?.() ? Cap.Plugins?.NetworkInfo || Cap.registerPlugin?.("NetworkInfo") || null : null; } catch { return null; }
+})();
+let nativeNet = null; // { transport, gen }
+let netListener = null;
+async function readNativeNet() {
+  if (!NetInfo) return;
+  try { nativeNet = await NetInfo.getInfo(); } catch { nativeNet = null; }
+  readNet();
+}
+
 export const sharingDevice = () => state.me?.shareDevice !== false;
 
 /* ------------------------------------------------------------------ reading this phone */
@@ -38,7 +52,8 @@ function readNet() {
   const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
   local.net = {
     online: navigator.onLine,
-    type: c?.type || null,                         // "wifi" | "cellular" | "ethernet" | "none" | …
+    type: (nativeNet?.transport && nativeNet.transport !== "unknown" && nativeNet.transport !== "other" ? nativeNet.transport : c?.type) || null, // "wifi" | "cellular" | …
+    gen: nativeNet?.gen || null,                   // "5G+" | "5G" | "4G+" | "4G" | "3G" | "2G" (Android app only)
     eff: c?.effectiveType || null,                 // "slow-2g" | "2g" | "3g" | "4g"
     downlink: typeof c?.downlink === "number" ? c.downlink : null, // Mbps estimate
     rtt: typeof c?.rtt === "number" ? c.rtt : null,
@@ -80,6 +95,7 @@ function payload() {
     chg: b ? b.charging : null,
     online: n ? n.online : navigator.onLine,
     net: n?.type || null,
+    gen: n?.gen || null,
     eff: n?.eff || null,
     est: n?.downlink ?? null,
     rtt: n?.rtt ?? null,
@@ -92,7 +108,7 @@ function payload() {
 // a short fingerprint of what matters, so tiny changes (1% battery) don't cause writes
 function signature(p) {
   const batBucket = p.bat == null ? "?" : p.bat <= 20 ? p.bat : Math.floor(p.bat / 5);
-  return [batBucket, p.chg, p.online, p.net, p.eff, p.speedAt].join("|");
+  return [batBucket, p.chg, p.online, p.net, p.gen, p.eff, p.speedAt].join("|");
 }
 
 function changed(important = false) {
@@ -123,14 +139,16 @@ function maybeAutoTest() {
 }
 
 /* ------------------------------------------------------------------ start / stop */
-const onVisible = () => { if (!document.hidden) { readNet(); maybeAutoTest(); } };
-const onNetEvent = () => { readNet(); if (navigator.onLine) setTimeout(maybeAutoTest, 3000); };
+const onVisible = () => { if (!document.hidden) { readNet(); readNativeNet(); maybeAutoTest(); } };
+const onNetEvent = () => { readNet(); readNativeNet(); if (navigator.onLine) setTimeout(maybeAutoTest, 3000); };
 
 export async function startDevice() {
   if (local.started) return;
   local.started = true;
   lastSig = "";
   readNet();
+  readNativeNet();
+  try { netListener = await NetInfo?.addListener?.("change", info => { nativeNet = info; readNet(); }); } catch { netListener = null; }
   conn = navigator.connection || null;
   conn?.addEventListener?.("change", onNetEvent);
   addEventListener("online", onNetEvent);
@@ -162,6 +180,8 @@ export function stopDevice() {
   batt?.removeEventListener?.("levelchange", readBattery);
   batt?.removeEventListener?.("chargingchange", readBattery);
   batt = null;
+  try { netListener?.remove?.(); } catch { /* ignore */ }
+  netListener = null;
 }
 
 /* ------------------------------------------------------------------ understanding the numbers */
@@ -245,7 +265,7 @@ function netHtml(d) {
   const ping = fresh && d.ping != null ? ` · ${d.ping} ms` : d?.rtt ? ` · ${d.rtt} ms` : "";
   const bars = { vweak: 1, weak: 2, ok: 3, good: 4 }[q.level] || 0;
   return `<span class="ds-net ${q.level}"><span class="ds-bars">${[1, 2, 3, 4].map(i => `<i class="${i <= bars ? "on" : ""}"></i>`).join("")}</span>` +
-    `${esc(typeLabel(d?.net))}${d?.eff && d.net !== "wifi" ? ` (${esc(d.eff.toUpperCase())})` : ""}</span>` +
+    `${esc(typeLabel(d?.net))}${d?.gen && d.net === "cellular" ? ` (${esc(d.gen)})` : ""}</span>` +
     `<small class="ds-speed">${esc(q.label)}${speed ? ` · ${esc(speed)}` : ""}${esc(ping)}</small>`;
 }
 
