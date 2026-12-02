@@ -59,6 +59,14 @@ function snakeSvg(head, tail, i) {
     </g>`;
 }
 
+// One roll (pure: used by the board and by the tests). Reaching or passing 100 wins.
+export function snakeStep(from, roll) {
+  const land = Math.min(100, from + roll);
+  const to = LADDERS[land] || SNAKES[land] || land;
+  return { land, to, win: to >= 100 };
+}
+export { LADDERS, SNAKES };
+
 function boardHtml() {
   let squares = "";
   for (let y = 0; y < 10; y++) {
@@ -84,6 +92,7 @@ export default {
   name: "Snake & Ladder",
   emoji: "🐍",
   desc: "Climb the love ladders, dodge the snakes. 5-minute game: first to 100, or furthest ahead, wins 👑",
+  turnSeconds: 12,
   init(players, opts, starter) {
     return { state: { pos: { [players[0]]: 0, [players[1]]: 0 }, endsAt: null }, turn: starter };
   },
@@ -135,9 +144,7 @@ export default {
       const g = ctx.game(), me = ctx.me;
       const roll = ctx.rollValue();
       const from = g.state.pos[me] || 0;
-      const land = Math.min(100, from + roll); // reaching or passing 100 wins
-      const to = LADDERS[land] || SNAKES[land] || land;
-      const win = to >= 100;
+      const { land, to, win } = snakeStep(from, roll);
       ctx.move({
         state: { ...g.state, pos: { ...g.state.pos, [me]: to }, endsAt: g.state.endsAt || Date.now() + GAME_MS },
         turn: win || roll === 6 ? me : ctx.other, // a 6 = roll again

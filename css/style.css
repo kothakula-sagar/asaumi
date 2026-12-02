@@ -1466,3 +1466,42 @@ body[data-view="chat"] .toast { bottom: calc(100px + var(--safe-b)); }
   .chat-head .avatar.md { --s: 42px; }
   .chat-who { gap: 8px; }
 }
+
+/* ------------------------------------------------------------------ 📶 Phone status (battery + internet of both phones) */
+.device-card { min-width: 0; overflow: hidden; }
+.home-grid .device-card { grid-column: 1 / -1; }
+.device-card .hcard-head .btn-sm { flex: none; }
+.ds-row { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .14); }
+.device-card .hcard-head + .ds-row { border-top: 0; padding-top: 0; }
+.ds-who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ds-who b { font-size: 16px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-who small { color: var(--faint); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ds-cells { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
+.ds-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ds-netcell { display: grid; gap: 2px; }
+.ds-bat { position: relative; width: 40px; height: 20px; border-radius: 6px; border: 2px solid rgba(255, 255, 255, .8); padding: 2px; flex: none; }
+.ds-bat::after { content: ""; position: absolute; right: -6px; top: 5px; width: 3px; height: 6px; border-radius: 0 2px 2px 0; background: rgba(255, 255, 255, .8); }
+.ds-bat i { display: block; height: 100%; border-radius: 3px; background: var(--green); transition: width .4s var(--ease); }
+.ds-bat.low i { background: #fbbf24; }
+.ds-bat.critical i { background: var(--danger); animation: dsBlink 1.2s ease-in-out infinite; }
+.ds-bat.charging i { background: linear-gradient(90deg, var(--green), var(--sky-light)); }
+.ds-bat.unknown { opacity: .45; }
+.ds-bat.unknown i { width: 0; }
+.ds-val { font-size: 16px; font-weight: 800; white-space: nowrap; }
+.ds-net { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-net.off { color: var(--danger); }
+.ds-speed { color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex: none; }
+.ds-bars i { width: 4px; border-radius: 1px; background: rgba(255, 255, 255, .28); }
+.ds-bars i:nth-child(1) { height: 25%; } .ds-bars i:nth-child(2) { height: 50%; }
+.ds-bars i:nth-child(3) { height: 75%; } .ds-bars i:nth-child(4) { height: 100%; }
+.ds-net.good .ds-bars i.on, .ds-net.ok .ds-bars i.on { background: var(--green); }
+.ds-net.weak .ds-bars i.on { background: #fbbf24; }
+.ds-net.vweak .ds-bars i.on { background: var(--danger); }
+.ds-tips { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ds-tips li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, .13); }
+.ds-tips li span { font-size: 18px; line-height: 1.3; flex: none; }
+.ds-tips li p { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.ds-share { justify-self: start; font-size: 12.5px; }
+@keyframes dsBlink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .ds-bat.critical i { animation: none; } }

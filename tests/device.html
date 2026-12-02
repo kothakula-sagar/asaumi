@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- Browser tests for the Phone status card (js/device.js). Serve the project folder and open /tests/device.html -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Asaumi · device tests</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <style>body{padding:16px} #out{font:14px/1.5 monospace;white-space:pre-wrap} .home-grid{max-width:420px}</style>
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><div class="bg-overlay"></div></div>
+  <pre id="out">running…</pre>
+  <div class="home-grid" id="cards"></div>
+  <script type="module">
+    import { suggestions, netQuality, batteryLevel, deviceCard, testSpeed } from "../js/device.js";
+    import { state } from "../js/core.js";
+
+    const out = [], fails = [];
+    const ok = (cond, name) => { out.push(`${cond ? "✔" : "✘"} ${name}`); if (!cond) fails.push(name); };
+    const has = (tips, re) => tips.some(t => re.test(t.text));
+    const names = { myName: "Asha", theirName: "Sam", theirOnline: true };
+
+    const good = { bat: 80, chg: false, online: true, net: "wifi", eff: "4g", mbps: 25, ping: 30, speedAt: Date.now() };
+    const weak = { ...good, mbps: 1.2 };
+    const vweak = { ...good, mbps: 0.3 };
+    const off = { ...good, online: false };
+
+    ok(netQuality(good).level === "good", "25 Mbps is great");
+    ok(netQuality({ ...good, mbps: 3 }).level === "ok", "3 Mbps is okay");
+    ok(netQuality(weak).level === "weak", "1.2 Mbps is weak");
+    ok(netQuality(vweak).level === "vweak", "0.3 Mbps is very weak");
+    ok(netQuality(off).level === "off", "offline is offline");
+    ok(netQuality({ online: true, eff: "2g" }).level === "vweak", "no test yet, 2g → very weak");
+    ok(netQuality({ online: true, est: 8 }).level === "good", "no test yet, browser estimate used");
+    ok(netQuality({ ...good, speedAt: Date.now() - 3 * 3600e3, est: 1 }).level === "weak", "an old speed test falls back to the estimate");
+    ok(batteryLevel({ bat: 8 }) === "critical" && batteryLevel({ bat: 18 }) === "low" && batteryLevel({ bat: 18, chg: true }) === "charging" && batteryLevel({}) === "?", "battery levels");
+
+    let t = suggestions(good, good, names);
+    ok(has(t, /perfect time for a video call/), "both good → suggest a video call");
+    t = suggestions({ ...good, bat: 7 }, good, names);
+    ok(t[0].icon === "🔴" && has(t, /Plug in now/), "my battery critical → plug in first");
+    ok(!has(t, /video call/), "no call suggestion with a dying battery");
+    t = suggestions(good, { ...good, bat: 15 }, names);
+    ok(has(t, /Sam is on 15%/), "partner low battery → text instead of long call");
+    t = suggestions(good, weak, names);
+    ok(has(t, /Sam's internet is weak/) && !has(t, /perfect time/), "partner weak net → audio call");
+    t = suggestions(vweak, good, names);
+    ok(has(t, /very weak/), "my very weak net → send media later");
+    t = suggestions(off, good, names);
+    ok(t[0].icon === "📵", "me offline comes first");
+    t = suggestions({ ...good, net: "cellular" }, null, names);
+    ok(has(t, /mobile data/), "mobile data note");
+    t = suggestions({ ...good, bat: 97, chg: true }, null, names);
+    ok(has(t, /unplug/), "fully charged → unplug");
+    t = suggestions({}, null, names);
+    ok(t.length >= 1, "unknown data still gives a tip");
+
+    // render the card with a fake signed-in state (no Firebase writes: no uid → nothing is saved)
+    state.user = { uid: null, email: "asha@example.com" };
+    state.me = { name: "Asha" };
+    state.partner = { uid: "p1", name: "Sam" };
+    state.presence = { p1: { state: "online", lastSeen: new Date(), device: { ...weak, bat: 14, at: new Date() } } };
+    let html = deviceCard();
+    ok(html.includes("Phone status") && html.includes("14%") && html.includes("Sam"), "card shows partner battery");
+    ok(/Sam is on 14%|Sam's internet is weak/.test(html), "card shows tips");
+    document.getElementById("cards").innerHTML = html;
+
+    state.presence.p1 = { state: "offline", lastSeen: new Date(Date.now() - 5 * 3600e3), device: { ...good, at: new Date(Date.now() - 5 * 3600e3) } };
+    html = deviceCard();
+    ok(html.includes("Last known") && html.includes("open right now") && !html.includes("perfect time"), "stale partner data is labelled, not used for advice");
+    document.getElementById("cards").insertAdjacentHTML("beforeend", html);
+
+    const s = await testSpeed(200000);
+    ok(!!s && s.mbps > 0 && s.ping >= 0, `speed test works (${s?.mbps} Mbps, ${s?.ping} ms)`);
+
+    out.unshift(fails.length ? `FAILED ${fails.length}` : `ALL ${out.length} PASSED`);
+    document.getElementById("out").textContent = out.join("\n");
+    window.__result = { fails, out };
+  </script>
+</body>
+</html>

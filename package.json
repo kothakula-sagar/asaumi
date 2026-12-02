@@ -4,7 +4,8 @@
   "private": true,
   "description": "Asaumi - a little world for two",
   "scripts": {
-    "build:web": "node scripts/build-web.js"
+    "build:web": "node scripts/build-web.js",
+    "test": "node --test tests/"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",

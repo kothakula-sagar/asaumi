@@ -6,7 +6,8 @@
 //  • The board is built once when the game opens and then only animated (CSS transforms / transitions);
 //    the app's normal re-render never touches it, so it stays smooth.
 import {
-  doc, collection, onSnapshot, query, where, updateDoc, writeBatch, serverTimestamp, increment, getDocs, limit
+  doc, collection, onSnapshot, query, where, updateDoc, writeBatch, serverTimestamp, increment, getDocs, limit,
+  getDocFromServer
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   db, state, uid, esc, ICONS, toast, openModal, confirmDialog, avatarHtml, myName, partnerName, shortWhen,
@@ -49,10 +50,12 @@ let inviteModal = null;
 let play = null;               // the live game screen
 const stopSeen = new Set();    // stop requests already shown / answered
 
-// Turn timer: if the player whose turn it is doesn't play within 6 s, the chance passes to the other.
-// Their own phone passes it at 6 s; if their app is closed, the other phone does it after 6 s + a little
-// grace for slow internet. After MAX_IDLE skipped turns in a row the game pauses (no endless ping-pong).
-const TURN_SECONDS = 6;
+// Turn timer: if the player whose turn it is doesn't play in time, the chance passes to the other.
+// Each game has its own time (a game module's turnSeconds; Tic-Tac-Toe needs more thinking than a dice
+// roll). Their own phone passes it when the time is up; if their app is closed, the other phone does it
+// a little later (grace for slow internet). After MAX_IDLE skipped turns in a row the game pauses.
+const TURN_SECONDS = 15; // default when a game doesn't set its own
+const turnSecs = g => GAMES[g?.type]?.turnSeconds || TURN_SECONDS;
 const GRACE_MS = 3000;
 const MAX_IDLE = 4;
 const isLive = g => !!g && (g.status === "active" || g.status === "invited");
@@ -180,7 +183,7 @@ function onGame(game) {
 }
 
 // Writes one step of a game. Every write moves moveNo on by one (see the rules).
-async function commit(game, fields) {
+async function commit(game, fields, { quiet = false } = {}) {
   const b = writeBatch(db);
   b.update(doc(db, "games", game.id), { ...fields, moveNo: game.moveNo + 1, updatedAt: serverTimestamp() });
   if (fields.status === "done" && fields.winner) {
@@ -193,9 +196,21 @@ async function commit(game, fields) {
   try { await b.commit(); return true; }
   catch (err) {
     console.warn("[asaumi] game move", err);
-    toast(err?.code === "permission-denied" ? "Games need the latest firestore.rules (publish them in Firebase)." : "That move didn't go through. Try again.");
+    if (!quiet) toast(await moveErrorText(game, err));
     return false;
   }
+}
+
+// A refused move is almost always a race (the other phone moved, or passed the turn, at the same moment):
+// the rules only accept moveNo + 1 once. Only call it a rules problem when the game really didn't move.
+async function moveErrorText(game, err) {
+  if (err?.code !== "permission-denied") return "That move didn't go through. Try again.";
+  try {
+    const fresh = await getDocFromServer(doc(db, "games", game.id));
+    const d = fresh.exists() ? fresh.data() : null;
+    if (!d || !d.open || d.moveNo !== game.moveNo) return d?.open ? "The game moved on just then, carry on 🎲" : "That game has ended.";
+  } catch { return "That move didn't go through. Try again."; }
+  return "Games need the latest firestore.rules (publish them in Firebase).";
 }
 
 function closeGame(g, status) {
@@ -574,16 +589,17 @@ function armTimer(p) {
   const fill = bar.querySelector("i"), secs = bar.querySelector("[data-gm-secs]");
   fill.style.animation = "none";
   void fill.offsetWidth;
-  fill.style.animation = `gmTimer ${TURN_SECONDS}s linear forwards`;
+  const secsFor = turnSecs(g);
+  fill.style.animation = `gmTimer ${secsFor}s linear forwards`;
   const paint = () => {
-    const left = Math.max(0, TURN_SECONDS - Math.floor((Date.now() - start) / 1000));
+    const left = Math.max(0, secsFor - Math.floor((Date.now() - start) / 1000));
     secs.textContent = `${mine ? "Your" : `${pName()}'s`} chance · ${left}s`;
     bar.classList.toggle("hurry", left <= 2);
     if (mine && left <= 3 && left > 0) navigator.vibrate?.(15);
   };
   paint();
   p.tick = setInterval(paint, 1000);
-  p.timer = setTimeout(() => timeUp(p, moveNo), TURN_SECONDS * 1000 + (mine ? 0 : GRACE_MS));
+  p.timer = setTimeout(() => timeUp(p, moveNo), secsFor * 1000 + (mine ? 0 : GRACE_MS));
 }
 
 // time's up: the chance passes to the other player (written by whichever phone gets there first)
@@ -601,7 +617,7 @@ function timeUp(p, moveNo) {
     turn: next,
     last: { kind: "timeout", by: who },
     idle: (g.idle || 0) + 1
-  }).then(ok => { if (!ok) { p.sending = false; paintChrome(p); } });
+  }, { quiet: true }).then(ok => { if (!ok) { p.sending = false; paintChrome(p); } });
 }
 
 function receive(game) {
@@ -766,7 +782,8 @@ function showWin(p, g, celebrate) {
     const cur = p.game;
     const starter = cur.starter === me ? other : me; // take turns starting
     const init = mod.init(cur.players, cur.opts || {}, starter);
-    commit(cur, { state: init.state, turn: init.turn, status: "active", winner: null, last: null, round: (cur.round || 1) + 1, starter, idle: 0, stopReq: null });
+    commit(cur, { state: init.state, turn: init.turn, status: "active", winner: null, last: null, round: (cur.round || 1) + 1, starter, idle: 0, stopReq: null },
+      { quiet: true }); // both tapping "Play again" at once is fine: the first one starts the round
   });
   if (celebrate) navigator.vibrate?.(iWon ? [60, 50, 60, 50, 120] : 40);
 }

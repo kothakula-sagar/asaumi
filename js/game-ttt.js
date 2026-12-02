@@ -2,7 +2,7 @@
 // state: { b: 9 chars "X" / "O" / "-", x: uid playing ✕, w: winning line index or -1 }
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 
-function result(b) {
+export function result(b) {
   for (let i = 0; i < LINES.length; i++) {
     const [a, c, d] = LINES[i];
     if (b[a] !== "-" && b[a] === b[c] && b[a] === b[d]) return { line: i };
@@ -19,6 +19,7 @@ export default {
   name: "Tic-Tac-Toe",
   emoji: "❌⭕",
   desc: "Quick, cute and fierce. Three in a row wins 😘",
+  turnSeconds: 20, // time to think
   init(players, opts, starter) {
     return { state: { b: "---------", x: starter, w: -1 }, turn: starter };
   },

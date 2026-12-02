@@ -39,6 +39,7 @@ import { startE2ee, checkE2eePrompts, decDoc, decLocation, isEnc, LOCKED, MSG_FI
 import { applyScreenPolicy } from "./screenguard.js";
 import { checkThoughts, resetThoughts } from "./thinking.js";
 import "./search.js";
+import { startDevice, stopDevice } from "./device.js";
 
 initShare(); // "Share to Asaumi" from other apps
 
@@ -92,6 +93,7 @@ onAuthStateChanged(auth, async user => {
   await loadPin();
   subscribe();
   startPresence();
+  startDevice(); // 🔋📶 battery + internet of this phone (Home → Phone status)
   watchIncoming();
   scheduleRender();
   if (isNative) {
@@ -732,6 +734,7 @@ actions.signOut = async () => {
   stopWatchingIncoming();
   stopLocation();
   await unregisterPush();
+  stopDevice();
   await stopPresence();
   state.unsubs.forEach(u => u());
   state.unsubs = [];

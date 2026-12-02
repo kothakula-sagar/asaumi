@@ -42,6 +42,28 @@ export function movable(st, u, v) {
   return (st.t[u] || []).map((r, k) => ((r === -1 ? v === 6 : r < 56 && r + v <= 56) ? k : -1)).filter(k => k >= 0);
 }
 
+// One move by `me` (pure: used by the board and by the tests). Seats: players[0] = corner 0, players[1] = corner 2.
+export function ludoMove(st, players, me, k) {
+  const other = players.find(u => u !== me);
+  const seat = u => (u === players[0] ? 0 : 2);
+  const v = st.dice, from = st.t[me][k], to = from === -1 ? 0 : from + v;
+  const t = { [me]: [...st.t[me]], [other]: [...st.t[other]] };
+  t[me][k] = to;
+  const cap = [];
+  if (to <= 50) {
+    const cell = (START[seat(me)] + to) % 52;
+    if (!SAFE.has(cell)) {
+      t[other].forEach((r, ok) => {
+        if (r >= 0 && r <= 50 && (START[seat(other)] + r) % 52 === cell) { t[other][ok] = -1; cap.push(ok); }
+      });
+    }
+  }
+  const win = t[me].every(r => r === 56);
+  const again = v === 6 || cap.length > 0 || to === 56;
+  return { t, from, to, cap, win, again, other };
+}
+export const LUDO_TRACK_SIZE = TRACK.length;
+
 function boardHtml() {
   let cells = "";
   TRACK.forEach(([r, c], i) => {
@@ -67,6 +89,7 @@ export default {
   name: "Ludo",
   emoji: "🎲",
   desc: "The classic. Roll, race and send your love back home 😈",
+  turnSeconds: 15, // roll, then pick a token (each gets its own 15 s)
   init(players, opts, starter) {
     const n = opts?.tokens === 2 ? 2 : 4;
     return {
@@ -165,20 +188,8 @@ export default {
       if (!ctx.canAct()) return;
       const g = ctx.game(), st = g.state, me = ctx.me, other = ctx.other;
       if (st.phase !== "move" || !movable(st, me, st.dice).includes(k)) return;
-      const v = st.dice, from = st.t[me][k], to = from === -1 ? 0 : from + v;
-      const t = { [me]: [...st.t[me]], [other]: [...st.t[other]] };
-      t[me][k] = to;
-      const cap = [];
-      if (to <= 50) {
-        const cell = (START[seatOf(me)] + to) % 52;
-        if (!SAFE.has(cell)) {
-          t[other].forEach((r, ok) => {
-            if (r >= 0 && r <= 50 && (START[seatOf(other)] + r) % 52 === cell) { t[other][ok] = -1; cap.push(ok); }
-          });
-        }
-      }
-      const win = t[me].every(r => r === 56);
-      const again = v === 6 || cap.length > 0 || to === 56;
+      const v = st.dice;
+      const { t, from, to, cap, win, again } = ludoMove(st, players, me, k);
       ctx.move({
         state: { ...st, t, phase: "roll" },
         turn: win || again ? me : other,

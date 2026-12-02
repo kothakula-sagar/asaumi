@@ -7,6 +7,7 @@ import { memoryTitle } from "./memories.js";
 import { movementsSection } from "./movements.js";
 import { togetherCard } from "./together.js";
 import { weatherCard } from "./weather.js";
+import { deviceCard } from "./device.js";
 import { partnerMealsCard } from "./meals.js";
 import { relationshipCard, storyLine } from "./relationship.js";
 import { birthdayBanner } from "./birthday.js";
@@ -84,6 +85,7 @@ function renderHome() {
       ${relationshipCard()}
       ${togetherCard()}
       ${weatherCard()}
+      ${deviceCard()}
       ${partnerMealsCard()}
       <article class="glass hcard">
         <header class="hcard-head">
