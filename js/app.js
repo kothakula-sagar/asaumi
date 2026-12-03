@@ -29,7 +29,7 @@ import { startLocation, stopLocation, checkNearChange, watchTogether } from "./t
 import { onBirthdaysChanged, maybeShowSurprise, syncBirthdayNotification } from "./birthday.js";
 import { onLocalNotificationTap } from "./native.js";
 import { scheduleMealCheck, sinceKey } from "./meals.js";
-import { maybeShowStoryMessage } from "./relationship.js";
+import { maybeShowStoryMessage, checkStoryHeart, resetStoryHeart } from "./relationship.js";
 import { initShare, applyShareIfReady } from "./share.js";
 import { autoCheckUpdate } from "./updates.js";
 import { loadArchive, saveMessages, forgetMessages, maintainChat } from "./chatstore.js";
@@ -38,6 +38,7 @@ import { watchGames, checkGameInvite } from "./games.js";
 import { startE2ee, checkE2eePrompts, decDoc, decLocation, isEnc, LOCKED, MSG_FIELDS } from "./e2ee.js";
 import { applyScreenPolicy } from "./screenguard.js";
 import { checkThoughts, resetThoughts } from "./thinking.js";
+import { checkSleep, resetSleep } from "./sleep.js";
 import "./search.js";
 import { startDevice, stopDevice } from "./device.js";
 
@@ -56,7 +57,7 @@ onAuthStateChanged(auth, async user => {
   if (!user) {
     stopWatchingIncoming();
     resetChat();
-    live = []; archive = []; archiveFor = null; olderDone = false; callsTrimmed = false; rxSeen = null; resetThoughts(); // the saved chat stays on the phone for the next login
+    live = []; archive = []; archiveFor = null; olderDone = false; callsTrimmed = false; rxSeen = null; resetThoughts(); resetSleep(); resetStoryHeart(); // the saved chat stays on the phone for the next login
     Object.assign(state, {
       me: null, partner: null, members: {}, presence: {}, messages: [], msgLimit: LIVE_MESSAGES, loaded: {},
       memories: [], memLatest: null, memCount: null, movements: [], calls: [], notifications: [], background: null, pinHash: null, wishes: [], wishError: null,
@@ -201,6 +202,8 @@ function subscribe() {
   sub(onSnapshot(collection(db, "presence"), snap => {
     state.presence = Object.fromEntries(snap.docs.map(d => [d.id, d.data({ serverTimestamps: "estimate" })]));
     checkThoughts(); // 💭 "thinking of you" from the other person
+    checkSleep();    // 🌙 good night / ☀️ good morning
+    checkStoryHeart(); // 💌 the day's message sent by the other person
     scheduleRender();
   }, onErr));
 

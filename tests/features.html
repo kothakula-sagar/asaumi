@@ -1,0 +1,101 @@
+<!doctype html>
+<!-- Browser tests for Good night / Good morning, the Together card and the daily "Day N together" popup.
+     Serve the project folder and open /tests/features.html. Nothing is written to Firebase (no signed-in user id). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Asaumi · feature tests</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <style>body{padding:16px} #out{font:14px/1.5 monospace;white-space:pre-wrap} #cards{max-width:420px;display:grid;gap:16px}</style>
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><div class="bg-overlay"></div></div>
+  <pre id="out">running…</pre>
+  <div id="cards" class="home-grid"></div>
+  <div id="surprise-root" hidden></div>
+  <div id="modal-root"></div>
+  <div id="toast"></div>
+  <script type="module">
+    import { sleepLine, sleepStatus, okToCall, isSleeping } from "../js/sleep.js";
+    import { togetherCard, travelHint } from "../js/together.js";
+    import { maybeShowStoryMessage, together } from "../js/relationship.js";
+    import { state } from "../js/core.js";
+
+    const out = [], fails = [];
+    const ok = (cond, name) => { out.push(`${cond ? "✔" : "✘"} ${name}`); if (!cond) fails.push(name); };
+    const at = (h, m = 0) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime(); };
+
+    // ---- good night / good morning
+    let l = sleepLine({ me: { on: true, at: at(23, 40) }, partner: null });
+    ok(l.kind === "me-asleep" && /sleep mode/.test(l.text) && l.button === "☀️ I'm awake", "me asleep → I'm awake button");
+    l = sleepLine({ me: null, partner: { on: true, at: at(23, 10) }, partnerLabel: "Sam" });
+    ok(l.kind === "partner-asleep" && /Sam is sleeping since/.test(l.text), "partner asleep line");
+    l = sleepLine({ me: null, partner: { on: false, wokeAt: at(8) }, partnerLabel: "Sam", now: at(9) });
+    ok(l.kind === "partner-woke" && /Sam woke up at/.test(l.text), "partner woke up recently");
+    l = sleepLine({ me: null, partner: { on: false, wokeAt: at(8) }, now: at(14) });
+    ok(l === null, "nothing shown in the afternoon");
+    ok(sleepLine({ me: null, partner: null, now: at(22, 30) })?.kind === "bedtime", "after 9 PM → Going to sleep button");
+    ok(sleepLine({ me: null, partner: null, now: at(2) })?.kind === "bedtime", "2 AM → Going to sleep button");
+
+    state.user = { uid: "me1", email: "asha@example.com" };
+    state.me = { uid: "me1", name: "Asha", shareLocation: true };
+    state.partner = { uid: "p1", name: "Sam" };
+    state.members = { me1: state.me, p1: state.partner };
+    state.presence = { p1: { state: "offline", lastSeen: new Date(), sleep: { on: true, at: at(23, 5) } } };
+    ok(isSleeping("p1") && !isSleeping("me1"), "isSleeping reads presence");
+    ok(/^Sleeping 😴 since/.test(sleepStatus("p1", false)) && /sleep mode/.test(sleepStatus("p1", true)), "status text offline / online");
+
+    // calling someone asleep asks first
+    const ask = okToCall();
+    await new Promise(r => setTimeout(r, 50));
+    const dlg = document.querySelector("#modal-root .modal");
+    ok(!!dlg && /Sam is sleeping/.test(dlg.textContent), "call while asleep → asks first");
+    dlg?.querySelector("[data-close], .btn-ghost")?.click();
+    ok((await ask) === false, "Cancel → no call");
+    state.presence.p1.sleep = { on: false, at: at(23, 5), wokeAt: Date.now() };
+    ok((await okToCall()) === true, "awake → calls straight away");
+
+    // ---- Together card
+    ok(/walk/.test(travelHint(800)) && /drive/.test(travelHint(42000)) && /flight/.test(travelHint(1500000)), "travel hint walk / drive / flight");
+    ok(travelHint(42000) === "🚗 ≈ 1 h 34 min drive" && travelHint(290000) === "🚗 ≈ 6 h 17 min drive", `42 km → ${travelHint(42000)}`);
+    const now = new Date();
+    state.myPos = { lat: 12.9716, lng: 77.5946, at: now };
+    state.locations = { p1: { lat: 13.0827, lng: 80.2707, at: now } }; // ~290 km
+    state.together = {};
+    state.presence = { p1: { sleep: { on: true, at: at(23) } }, me1: { sleep: { on: true, at: at(23, 30) } } };
+    let html = togetherCard();
+    ok(/km apart/.test(html) && /drive/.test(html), "far card shows distance + drive time");
+    ok(html.includes("Both asleep") && html.includes("tg-night") && (html.match(/tg-zzz/g) || []).length === 2, "both asleep → night card with 💤 on both");
+    document.getElementById("cards").insertAdjacentHTML("beforeend", html);
+    state.presence = { p1: { sleep: { on: true, at: at(23) } } };
+    html = togetherCard();
+    ok(html.includes("Sam is asleep") && !html.includes("tg-night"), "only partner asleep");
+    state.locations.p1 = { lat: 12.9750, lng: 77.5946, at: now }; // ~380 m
+    state.presence = {};
+    html = togetherCard();
+    ok(html.includes("together near") && !/asleep/.test(html), "near card unchanged when awake");
+    document.getElementById("cards").insertAdjacentHTML("beforeend", html);
+    state.locations.p1.at = new Date(Date.now() - 3600e3);
+    state.presence = { p1: { sleep: { on: true, at: at(23) } } };
+    ok(/Sam is asleep 😴 Their place updates/.test(togetherCard()), "waiting card explains partner is asleep");
+
+    // ---- Day N popup with "Send to Sam"
+    const start = new Date(Date.now() - 412.5 * 864e5);
+    start.setMinutes(start.getMinutes() - start.getTimezoneOffset());
+    state.relationship = { startedAt: start.toISOString().slice(0, 16) };
+    state.locked = false;
+    try { Object.keys(localStorage).filter(k => k.startsWith("asaumi.story.")).forEach(k => localStorage.removeItem(k)); } catch {}
+    document.getElementById("modal-root").innerHTML = "";
+    maybeShowStoryMessage();
+    await new Promise(r => setTimeout(r, 100));
+    const pop = document.querySelector("#modal-root .story-modal") || document.querySelector("#modal-root .modal");
+    ok(!!pop && /Day 412 together/.test(pop.textContent), `daily popup shows (day ${together()?.totalDays})`);
+    ok(!!pop?.querySelector("[data-send]") && /Send to Sam/.test(pop.textContent), "popup has 💌 Send to Sam");
+    ok(!!pop?.querySelector("[data-ok]"), "popup still has OK");
+
+    out.unshift(fails.length ? `FAILED ${fails.length}` : `ALL ${out.length} PASSED`);
+    document.getElementById("out").textContent = out.join("\n");
+    window.__result = { fails, out };
+  </script>
+</body>
+</html>

@@ -1505,3 +1505,17 @@ body[data-view="chat"] .toast { bottom: calc(100px + var(--safe-b)); }
 .ds-share { justify-self: start; font-size: 12.5px; }
 @keyframes dsBlink { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .ds-bat.critical i { animation: none; } }
+
+/* ------------------------------------------------------------------ 🌙 good night / ☀️ good morning */
+.sleep-line { margin: 6px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: #e0d7ff; }
+.sleep-btn { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; color: #fff; background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .4); }
+.sleep-fx { position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; }
+.sleep-fx i { position: absolute; bottom: -50px; font-style: normal; font-size: 26px; animation: thinkRise 3s ease-out both; }
+.sleep-card { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); max-width: 86%; padding: 14px 20px; border-radius: 22px; text-align: center; font-weight: 800; background: rgba(29, 15, 94, .85); border: 1px solid rgba(255, 255, 255, .35); }
+
+/* Together card: sleep + travel */
+.tg-end { position: relative; }
+.tg-zzz { position: absolute; right: -6px; top: -10px; font-style: normal; font-size: 16px; animation: float 2.2s ease-in-out infinite; }
+.tg-travel { font-size: 13.5px; font-weight: 800; color: #e0f2fe; }
+.tg-sleep { font-size: 13px; font-weight: 800; color: #e0d7ff; }
+.together.tg-night { background: radial-gradient(90% 120% at 50% 0%, rgba(30, 27, 75, .55), transparent 70%), radial-gradient(3px 3px at 20% 30%, #fff, transparent), radial-gradient(2px 2px at 75% 20%, #fff, transparent), radial-gradient(2px 2px at 60% 70%, rgba(255,255,255,.8), transparent), var(--glass); }

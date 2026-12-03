@@ -8,6 +8,7 @@ import {
   db, state, uid, myName, esc, ICONS, toast, avatarHtml, toDate, fmtDuration, friendlyError,
   realNameOf, partnerName, audioCtx, notifText, appName, actions, $
 } from "./core.js";
+import { okToCall } from "./sleep.js";
 import { notifyPartner, systemNotify, pushPartner } from "./notify.js";
 import { CHANNELS } from "./native.js";
 import { ICE_SERVERS } from "./config.js";
@@ -626,5 +627,5 @@ addEventListener("pagehide", () => {
 });
 addEventListener("offline", () => { if (call?.connectedAt) setState("reconnecting"); });
 
-actions.startCall = d => startCall(d.kind || "video");
+actions.startCall = async d => { if (await okToCall()) startCall(d.kind || "video"); }; // asks first if they're asleep
 export const inCall = () => !!call;

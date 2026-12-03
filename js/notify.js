@@ -75,7 +75,10 @@ const PUSH_FOR = {
   meal: { page: "home", tag: "meal" },
   wish: { page: "wishlist", tag: "wishlist" },
   game: { page: "games", tag: "game" },
-  screenshot: { page: "home", tag: "screenshot" }
+  screenshot: { page: "home", tag: "screenshot" },
+  goodnight: { page: "home", tag: "sleep" },
+  goodmorning: { page: "home", tag: "sleep" },
+  story: { page: "home", tag: "story" }
 };
 
 /* ------------------------------------------------------------------ in-app notifications */
@@ -114,6 +117,9 @@ const NOTIF_META = {
   game: { icon: "🎮", nav: "games" },
   screenshot: { icon: "📸", nav: "home" },
   devmode: { icon: "🛠️", nav: "more" },
+  goodnight: { icon: "🌙", nav: "home" },
+  goodmorning: { icon: "☀️", nav: "home" },
+  story: { icon: "💞", nav: "home" },
   message: { icon: "💬", nav: "chat" }
 };
 

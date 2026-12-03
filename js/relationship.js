@@ -7,6 +7,7 @@ import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs
 import {
   db, state, uid, esc, ICONS, myName, partnerName, toast, openModal, friendlyError, spinner, actions, $
 } from "./core.js";
+import { notifyPartner } from "./notify.js";
 
 const DAY_MS = 864e5;
 const DAY_MILESTONES = [25, 50, 100, 200, 300, 500, 1000, 1500, 2000, 2500, 3000, 5000];
@@ -179,11 +180,50 @@ function show({ big, emoji, title, text, t }, onOk) {
     <h2>${esc(title)}</h2>
     <p class="story-msg">${esc(text)}</p>
     <div class="story-mini">${plural(t.y, "year")} · ${plural(t.mo, "month")} · ${plural(t.d, "day")} · ${plural(t.h, "hour")} · ${plural(t.mi, "min")}</div>
-    <div class="modal-actions single"><button class="btn btn-primary" data-ok>OK ❤️</button></div>`, { dismissable: false, cls: big ? "story-modal big" : "story-modal" });
+    <div class="modal-actions ${state.partner ? "" : "single"}">
+      ${state.partner ? `<button class="btn btn-ghost" data-send>💌 Send to ${esc(partnerName())}</button>` : ""}
+      <button class="btn btn-primary" data-ok>OK ❤️</button>
+    </div>`, { dismissable: false, cls: big ? "story-modal big" : "story-modal" });
   m.onclose = () => { showing = false; };
   $("[data-ok]", m).addEventListener("click", () => { onOk(); m.close(); });
+  $("[data-send]", m)?.addEventListener("click", () => { onOk(); m.close(); sendStory(title, text); });
   if (big) navigator.vibrate?.([60, 60, 60, 60, 160]);
 }
+
+/* ------------------------------------------------------------------ 💌 send the day's message to your person */
+// Stored in your own presence/{uid} document (storyHeart: { n, title, text }); their app shows it with
+// floating hearts if it's open, otherwise they get a notification.
+async function sendStory(title, text) {
+  try {
+    await setDoc(doc(db, "presence", uid()), { storyHeart: { n: Date.now(), title, text } }, { merge: true });
+    notifyPartner("story", `💞 ${myName()}: ${text}`);
+    toast(`💌 Sent to ${partnerName()}`);
+  } catch (err) {
+    console.warn("[asaumi] send story", err);
+    toast("Couldn't send. Check your internet.");
+  }
+}
+
+let storySeen = null;
+export function checkStoryHeart() {
+  const p = state.partner;
+  const s = p ? state.presence?.[p.uid]?.storyHeart : null;
+  const n = s?.n || 0;
+  if (storySeen === null) { storySeen = Date.now() - n < 30000 ? n - 1 : n; } // first load: only if just sent
+  if (!n || n <= storySeen) return;
+  storySeen = n;
+  if (state.locked || document.hidden) return;
+  document.querySelector(".think-fx")?.remove();
+  const fx = document.createElement("div");
+  fx.className = "think-fx story-fx";
+  fx.innerHTML = `
+    ${Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 53) % 100}%;animation-delay:${(i % 8) * 0.11}s;font-size:${22 + (i % 4) * 8}px">${["💞", "💖", "✨", "💗"][i % 4]}</i>`).join("")}
+    <div class="think-card"><b>💌 ${esc(p.name || partnerName())}</b><br>${esc(s.text || s.title || "")}</div>`;
+  document.body.append(fx);
+  navigator.vibrate?.([80, 60, 80, 60, 200]);
+  setTimeout(() => fx.remove(), 5200);
+}
+export function resetStoryHeart() { storySeen = null; }
 
 /* ------------------------------------------------------------------ More → Our story */
 export function storySettingsCard() {

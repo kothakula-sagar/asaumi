@@ -16,6 +16,7 @@ import { gamesCard } from "./games.js";
 import { photosCard } from "./photos.js";
 import { mapCard } from "./map.js";
 import { thoughtsToday } from "./thinking.js";
+import { sleepLineHtml } from "./sleep.js";
 
 function greeting() {
   const h = new Date().getHours();
@@ -77,6 +78,7 @@ function renderHome() {
           ${p ? `<i></i>${esc(partnerName())} · ${esc(statusText(p.uid))}` : "Waiting for your person to sign in ❤️"}
         </p>
         ${p ? thoughtLine(p) : ""}
+        ${sleepLineHtml()}
       </div>
     </section>
 
@@ -185,6 +187,7 @@ function renderAsaumi() {
         <button class="us-act" data-nav="games"><span>🎮</span>Games</button>
         <button class="us-act" data-nav="photos"><span>🖼️</span>Photos</button>
         <button class="us-act" data-nav="map"><span>🗺️</span>Map</button>
+        <button class="us-act" data-action="goodNight"><span>😴</span>Sleep</button>
       </div>
     </section>
     ${movementsSection()}`;

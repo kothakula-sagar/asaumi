@@ -7,6 +7,7 @@ import {
   scheduleRender, actions, $
 } from "./core.js";
 import { encLocation } from "./e2ee.js";
+import { isSleeping } from "./sleep.js";
 
 export const NEAR_METERS = 1000;
 const FRESH_MS = 20 * 60 * 1000;       // ignore positions older than 20 minutes
@@ -194,6 +195,25 @@ actions.setNextMeet = () => {
 };
 
 /* ------------------------------------------------------------------ Home card */
+// rough travel time between you (straight line × 1.3 for roads). Exported for the tests.
+export function travelHint(meters) {
+  if (!(meters > 0)) return "";
+  const km = meters / 1000;
+  const fmt = mins => (mins < 60 ? `${Math.max(1, Math.round(mins))} min` : `${Math.floor(mins / 60)} h${Math.round(mins % 60) ? ` ${Math.round(mins % 60)} min` : ""}`);
+  if (km < 3) return `🚶 ≈ ${fmt((km * 1.3) / 5 * 60)} walk`;
+  if (km < 600) return `🚗 ≈ ${fmt((km * 1.3) / (km < 50 ? 35 : 60) * 60)} drive`; // city vs highway speed
+  return `✈️ ≈ ${fmt(km / 750 * 60 + 90)} by flight`;
+}
+
+// 😴 both / one of you asleep (good night feature)
+function sleepNote() {
+  const me = isSleeping(uid()), them = state.partner && isSleeping(state.partner.uid);
+  if (me && them) return { cls: "tg-night", text: "🌙 Both asleep · sweet dreams, you two" };
+  if (them) return { cls: "", text: `😴 ${partnerName()} is asleep` };
+  if (me) return { cls: "", text: "😴 You're in sleep mode" };
+  return null;
+}
+const zzz = asleep => (asleep ? '<i class="tg-zzz">💤</i>' : "");
 export function togetherCard() {
   if (!state.partner) return "";
   if (!sharingOn()) {
@@ -208,13 +228,18 @@ export function togetherCard() {
   }
   const d = distanceInfo();
   const info = meetingInfo();
-  const me = avatarHtml(state.me || { name: myName() }, "md"), them = avatarHtml(state.partner, "md");
+  const sn = sleepNote();
+  const me = avatarHtml(state.me || { name: myName() }, "md") + zzz(isSleeping(uid()));
+  const them = avatarHtml(state.partner, "md") + zzz(isSleeping(state.partner.uid));
+  const sleepHtml = sn ? `<small class="tg-sleep">${esc(sn.text)}</small>` : "";
   if (!d || d.waiting) {
     return `
       <article class="glass hcard together waiting">
         <div class="together-row">
           <span class="hcard-ico pulse">📍</span>
-          <div class="hcard-main"><b>Together</b><small>${d?.mine === false ? "Finding your location…" : `Waiting for ${esc(partnerName())} to open the app with Together on.`}</small></div>
+          <div class="hcard-main"><b>Together</b><small>${d?.mine === false ? "Finding your location…"
+            : isSleeping(state.partner.uid) ? `${esc(partnerName())} is asleep 😴 Their place updates when they open the app.`
+            : `Waiting for ${esc(partnerName())} to open the app with Together on.`}</small></div>
         </div>
         ${factsHtml(info)}
       </article>`;
@@ -225,7 +250,7 @@ export function togetherCard() {
     const gap = hug ? 0 : Math.round(14 + Math.min(1, d.meters / NEAR_METERS) * 96);
     const since = info.since && Date.now() - info.since.getTime() < 24 * 3600e3 ? `together since ${fmtTime(info.since)}` : "";
     return `
-      <article class="glass hcard together near ${hug ? "tg-hug" : ""}">
+      <article class="glass hcard together near ${hug ? "tg-hug" : ""} ${sn?.cls || ""}">
         <div class="tg-meet" style="--gap:${gap}px" aria-hidden="true">
           <i class="tg-ring r1"></i><i class="tg-ring r2"></i>
           <span class="tg-person left">${me}</span>
@@ -235,18 +260,21 @@ export function togetherCard() {
         </div>
         <b class="together-title">${hug ? "Right here with you ❤️" : "You're together ❤️"}</b>
         <small class="together-sub">${esc([hug ? "Right next to each other" : `Only ${fmtDistance(d.meters)} apart`, since].filter(Boolean).join(" · "))} · updated ${esc(ago(d.updated))}</small>
+        ${sleepHtml}
       </article>`;
   }
   // far: the dot travels along the road as the meeting day comes closer
   const prog = waitProgress(info);
   return `
-    <article class="glass hcard together far">
+    <article class="glass hcard together far ${sn?.cls || ""}">
       <div class="tg-road ${prog == null ? "idle" : ""}" style="--p:${prog == null ? 0 : Math.round(prog * 100)}%" aria-hidden="true">
         <span class="tg-end">${me}</span>
         <i class="tg-track"><i class="tg-fill"></i><i class="tg-dot">❤️</i></i>
         <span class="tg-end">${them}</span>
       </div>
       <b class="together-title">${fmtDistance(d.meters)} apart</b>
+      <small class="tg-travel">${esc(travelHint(d.meters))}</small>
+      ${sleepHtml}
       ${factsHtml(info)}
       <small class="together-sub">Come within 1 km to see something special ❤️ · updated ${esc(ago(d.updated))}</small>
     </article>`;
