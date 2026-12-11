@@ -16,7 +16,7 @@ import { gamesCard } from "./games.js";
 import { photosCard } from "./photos.js";
 import { mapCard } from "./map.js";
 import { thoughtsToday } from "./thinking.js";
-import { sleepLineHtml } from "./sleep.js";
+import { isSleeping, sleepLineHtml } from "./sleep.js";
 
 function greeting() {
   const h = new Date().getHours();
@@ -165,6 +165,7 @@ function renderHome() {
 
 function renderAsaumi() {
   const p = state.partner;
+  const asleep = isSleeping(uid());
   const names = [myName(), p?.name].filter(Boolean);
   return `
     <section class="glass us-hero">
@@ -187,7 +188,7 @@ function renderAsaumi() {
         <button class="us-act" data-nav="games"><span>🎮</span>Games</button>
         <button class="us-act" data-nav="photos"><span>🖼️</span>Photos</button>
         <button class="us-act" data-nav="map"><span>🗺️</span>Map</button>
-        <button class="us-act" data-action="goodNight"><span>😴</span>Sleep</button>
+        <button class="us-act" data-action="${asleep ? "wakeUp" : "goodNight"}">${asleep ? "<span>☀️</span>I'm awake" : "<span>😴</span>Sleep"}</button>
       </div>
     </section>
     ${movementsSection()}`;

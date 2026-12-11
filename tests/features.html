@@ -16,7 +16,7 @@
   <div id="modal-root"></div>
   <div id="toast"></div>
   <script type="module">
-    import { sleepLine, sleepStatus, okToCall, isSleeping } from "../js/sleep.js";
+    import { sleepLine, okToCall, isSleeping } from "../js/sleep.js";
     import { togetherCard, travelHint } from "../js/together.js";
     import { maybeShowStoryMessage, together } from "../js/relationship.js";
     import { state } from "../js/core.js";
@@ -28,10 +28,12 @@
     // ---- good night / good morning
     let l = sleepLine({ me: { on: true, at: at(23, 40) }, partner: null });
     ok(l.kind === "me-asleep" && /sleep mode/.test(l.text) && l.button === "☀️ I'm awake", "me asleep → I'm awake button");
-    l = sleepLine({ me: null, partner: { on: true, at: at(23, 10) }, partnerLabel: "Sam" });
-    ok(l.kind === "partner-asleep" && /Sam is sleeping since/.test(l.text), "partner asleep line");
+    l = sleepLine({ partner: { on: true, at: at(21, 10) }, partnerLabel: "Sam", now: at(23, 25) });
+    ok(l.kind === "partner-asleep" && l.text.includes("Sam has been sleeping for 2 h 15 min") && l.button === "Message", "partner sleep duration and chat shortcut");
     l = sleepLine({ me: null, partner: { on: false, wokeAt: at(8) }, partnerLabel: "Sam", now: at(9) });
     ok(l.kind === "partner-woke" && /Sam woke up at/.test(l.text), "partner woke up recently");
+    l = sleepLine({ partner: { at: at(8) - 8 * 3600e3, wokeAt: at(8) }, partnerLabel: "Sam", now: at(9) });
+    ok(l.kind === "partner-woke" && l.text.includes("8 h") && l.text.includes("met the 7-hour adult sleep target"), "partner wake-up shows last session duration");
     l = sleepLine({ me: null, partner: { on: false, wokeAt: at(8) }, now: at(14) });
     ok(l === null, "nothing shown in the afternoon");
     ok(sleepLine({ me: null, partner: null, now: at(22, 30) })?.kind === "bedtime", "after 9 PM → Going to sleep button");
@@ -43,7 +45,6 @@
     state.members = { me1: state.me, p1: state.partner };
     state.presence = { p1: { state: "offline", lastSeen: new Date(), sleep: { on: true, at: at(23, 5) } } };
     ok(isSleeping("p1") && !isSleeping("me1"), "isSleeping reads presence");
-    ok(/^Sleeping 😴 since/.test(sleepStatus("p1", false)) && /sleep mode/.test(sleepStatus("p1", true)), "status text offline / online");
 
     // calling someone asleep asks first
     const ask = okToCall();
