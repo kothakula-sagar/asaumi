@@ -1,14 +1,12 @@
-// 💭 "Thinking of you": one tap on the ❤️ between your photos (Home / Asaumi page) sends a heart.
-//  • App open on the other phone → hearts float up + a soft vibration. App closed → a phone notification.
-//  • Stored in your own presence/{uid} document (thought: { n, day, count }), so there's no new collection:
-//    one small write per tap, one read on the other phone. Both see today's counts.
-import { doc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { db, state, uid, esc, toast, myName, partnerName, actions } from "./core.js";
+import { collection, deleteDoc, doc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { db, state, uid, esc, toast, myName, partnerName, actions, openModal, scheduleRender } from "./core.js";
 import { pushPartner } from "./notify.js";
 
-const COOLDOWN_MS = 2500;
-let lastSent = 0;
-let lastSeen = null; // newest thought from the other person already shown
+let sentDay = '';
+let sentCount = 0;
+let pending = [];
+let popup = null;
+const displayed = new Set();
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 
 const thoughtOf = id => state.presence?.[id]?.thought;
@@ -20,15 +18,22 @@ export function thoughtsToday(id) {
 
 async function sendThought(btn) {
   if (!state.partner) { toast("Your person hasn't signed in yet."); return; }
-  if (Date.now() - lastSent < COOLDOWN_MS) return;
-  lastSent = Date.now();
-  const count = thoughtsToday(uid()) + 1;
+  const tappedAt = Date.now();
+  const day = today();
+  const count = Math.max(thoughtsToday(uid()), sentDay === day ? sentCount : 0) + 1;
+  sentDay = day;
+  sentCount = count;
   btn?.classList.remove("think-pop");
   void btn?.offsetWidth;
   btn?.classList.add("think-pop");
   navigator.vibrate?.(20);
   try {
-    await setDoc(doc(db, "presence", uid()), { thought: { n: Date.now(), day: today(), count } }, { merge: true });
+    const batch = writeBatch(db);
+    batch.set(doc(db, "presence", uid()), { thought: { n: tappedAt, day, count } }, { merge: true });
+    batch.set(doc(collection(db, "notifications")), {
+      type: "heartTap", from: uid(), to: state.partner.uid, tappedAt
+    });
+    await batch.commit();
     pushPartner({ body: `💭 ${myName()} is thinking of you`, page: "home", tag: "thinking" });
     toast(`💭 Sent to ${partnerName()}${count > 1 ? ` · ${count} today` : ""}`);
   } catch (err) {
@@ -37,21 +42,44 @@ async function sendThought(btn) {
   }
 }
 
-// called by app.js whenever presence changes
-export function checkThoughts() {
-  const p = state.partner;
-  if (!p) return;
-  const t = thoughtOf(p.uid);
-  const n = t?.n || 0;
-  if (lastSeen === null) { // first load: only show it if it was sent just now (e.g. opened from the notification)
-    lastSeen = Date.now() - n < 20000 ? n - 1 : n;
-  }
-  if (!n || n <= lastSeen) return;
-  lastSeen = n;
-  if (state.locked || document.hidden) return;
-  showThought(p.name || partnerName());
+export function setPendingThoughts(items) {
+  pending = items;
+  const ids = new Set(items.map(item => item.id));
+  for (const id of displayed) if (!ids.has(id)) displayed.delete(id);
 }
-export function resetThoughts() { lastSeen = null; }
+
+export function checkThoughts() {
+  if (popup || state.locked || document.hidden || !state.partner || !state.user) return;
+  const taps = pending.filter(t => t.from === state.partner.uid && t.to === uid() && !displayed.has(t.id))
+    .sort((a, b) => a.tappedAt - b.tappedAt || a.id.localeCompare(b.id));
+  if (!taps.length) return;
+  const name = partnerName();
+  const rows = taps.map((t, i) => {
+    const when = new Date(t.tappedAt);
+    return `<tr><td>${i + 1}</td><td>${esc(when.toLocaleDateString())}</td><td>${esc(when.toLocaleTimeString())}</td></tr>`;
+  }).join("");
+  popup = openModal(`<h2>❤️ Thinking of you</h2><p>${esc(name)} sent you ${taps.length} ${taps.length === 1 ? "heart" : "hearts"}.</p>
+    <div style="max-height:45vh;overflow:auto"><table style="width:100%;text-align:start"><thead><tr><th>Tap</th><th>Date</th><th>Time</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="modal-actions"><button class="btn btn-primary" data-close>Done</button></div>`);
+  popup.onclose = () => { popup = null; scheduleRender(); };
+  showThought(name);
+  for (const tap of taps) {
+    displayed.add(tap.id);
+    deleteDoc(doc(db, "notifications", tap.id)).catch(() => {
+      displayed.delete(tap.id);
+    });
+  }
+}
+
+export function resetThoughts() {
+  pending = [];
+  sentDay = '';
+  sentCount = 0;
+  displayed.clear();
+  popup?.close();
+  popup = null;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) scheduleRender(); });
 
 function showThought(name) {
   document.querySelector(".think-fx")?.remove();
