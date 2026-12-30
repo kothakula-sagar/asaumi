@@ -37,7 +37,7 @@ import { autoBackup, offerRestore } from "./backup.js";
 import { watchGames, checkGameInvite } from "./games.js";
 import { startE2ee, checkE2eePrompts, decDoc, decLocation, isEnc, LOCKED, MSG_FIELDS } from "./e2ee.js";
 import { applyScreenPolicy } from "./screenguard.js";
-import { checkThoughts, resetThoughts } from "./thinking.js";
+import { checkThoughts, resetThoughts, setPendingThoughts } from "./thinking.js";
 import { checkSleep, resetSleep } from "./sleep.js";
 import "./search.js";
 import { startDevice, stopDevice } from "./device.js";
@@ -121,6 +121,7 @@ async function loadPin() {
 hooks.loadPin = loadPin;
 
 hooks.onUnlock = () => {
+  scheduleRender();
   applyShareIfReady(); // something was shared to Asaumi → open the chat with it
   if (!state.me?.name) askName();
   setTimeout(checkGameInvite, 400); // a game invite that arrived while locked
@@ -201,7 +202,6 @@ function subscribe() {
 
   sub(onSnapshot(collection(db, "presence"), snap => {
     state.presence = Object.fromEntries(snap.docs.map(d => [d.id, d.data({ serverTimestamps: "estimate" })]));
-    checkThoughts(); // 💭 "thinking of you" from the other person
     checkSleep();    // 🌙 good night / ☀️ good morning
     checkStoryHeart(); // 💌 the day's message sent by the other person
     scheduleRender();
@@ -265,8 +265,9 @@ function subscribe() {
 
   let firstNotif = true;
   sub(onSnapshot(query(collection(db, "notifications"), where("to", "==", me)), snap => {
-    const all = snap.docs
-      .map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }))
+    const notices = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
+    setPendingThoughts(notices.filter(n => n.type === "heartTap"));
+    const all = notices.filter(n => n.type !== "heartTap")
       .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
     // only the latest 10 are kept; older ones are removed from Firebase
     state.notifications = all.slice(0, KEEP_NOTIFICATIONS);
@@ -277,7 +278,7 @@ function subscribe() {
       b.commit().catch(err => console.warn("[asaumi] trim notifications", err));
     }
     if (!firstNotif) {
-      snap.docChanges().filter(c => c.type === "added").forEach(c => announceNotification(c.doc.data()));
+      snap.docChanges().filter(c => c.type === "added" && c.doc.data().type !== "heartTap").forEach(c => announceNotification(c.doc.data()));
     }
     firstNotif = false;
     scheduleRender();
@@ -665,6 +666,7 @@ document.addEventListener("click", e => {
 const lastHtml = {};
 hooks.render = function render() {
   if (!state.user) return;
+  checkThoughts();
   const v = state.view;
   document.body.dataset.view = v;
   const isChat = v === "chat";
