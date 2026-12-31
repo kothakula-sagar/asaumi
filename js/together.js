@@ -82,9 +82,10 @@ export function distanceInfo() {
   const theirAt = toDate(theirs?.at);
   if (!theirs || !theirAt || Date.now() - theirAt.getTime() > FRESH_MS) return { waiting: true };
   const mine = state.myPos || state.locations?.[uid()];
-  if (!mine) return { waiting: true, mine: false };
+  const mineAt = typeof mine?.at === "number" ? mine.at : toDate(mine?.at)?.getTime();
+  if (!mineAt || Date.now() - mineAt > FRESH_MS) return { waiting: true, mine: false };
   const m = meters(mine, theirs);
-  return { meters: m, near: m <= NEAR_METERS, updated: theirAt };
+  return { meters: m, near: m < NEAR_METERS, updated: theirAt };
 }
 
 /* ------------------------------------------------------------------ last together + next meeting */
@@ -252,6 +253,7 @@ export function togetherCard() {
     return `
       <article class="glass hcard together near ${hug ? "tg-hug" : ""} ${sn?.cls || ""}">
         <div class="tg-meet" style="--gap:${gap}px" aria-hidden="true">
+          <span class="tg-heart-trail" aria-hidden="true"><i>♥</i><i>♥</i><i>♥</i></span>
           <i class="tg-ring r1"></i><i class="tg-ring r2"></i>
           <span class="tg-person left">${me}</span>
           <span class="tg-person right">${them}</span>
