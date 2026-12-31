@@ -84,13 +84,23 @@ export async function pushPermission() {
 }
 
 // cb(page) when the user taps a notification (also fires once after a cold start)
+function receiveSleepClock(notification) {
+  const data = notification?.data;
+  if (data?.sleepSession) window.dispatchEvent(new CustomEvent("asaumi-sleep-clock", { detail: data }));
+}
 export function onNotificationTap(cb) {
   if (!Push) return;
-  try { Push.addListener("pushNotificationActionPerformed", a => cb(a?.notification?.data?.page || "home")); } catch { /* ignore */ }
+  try { Push.addListener("pushNotificationReceived", receiveSleepClock);
+    Push.addListener("pushNotificationActionPerformed", a => { receiveSleepClock(a.notification); cb(a?.notification?.data?.page || "home"); }); } catch { /* ignore */ }
 }
 
-export function clearDelivered() {
-  try { Push?.removeAllDeliveredNotifications?.().catch(() => {}); } catch { /* ignore */ }
+export async function clearDelivered() {
+  if (!Push) return;
+  try {
+    const result = await Push.getDeliveredNotifications();
+    for (const notification of result.notifications || []) receiveSleepClock(notification);
+    await Push.removeAllDeliveredNotifications();
+  } catch { /* platform may not expose delivered notifications */ }
 }
 
 export async function openExternal(url) {
@@ -199,7 +209,7 @@ function parseBody(d) {
 
 // tokens: the other phone's FCM tokens. Never throws.
 // Returns one result per token: { ok, status, error }
-export async function sendPush(tokens, { title = "Asaumi", body, page = "home", tag = "asaumi", channel = CHANNELS.messages, ttl }) {
+export async function sendPush(tokens, { title = "Asaumi", body, page = "home", tag = "asaumi", channel = CHANNELS.messages, ttl, sleepClock }) {
   if (!canSendPush()) return [{ ok: false, error: "This APK was built without the sending key (FCM_SERVICE_ACCOUNT)." }];
   if (!tokens?.length) return [{ ok: false, error: "The other phone hasn't registered for notifications yet." }];
   let auth;
@@ -219,7 +229,7 @@ export async function sendPush(tokens, { title = "Asaumi", body, page = "home", 
           message: {
             token,
             notification: { title, body },
-            data: { page, tag },
+            data: { page, tag, ...sleepClock },
             android: {
               priority: "HIGH",
               ...(ttl ? { ttl: `${ttl}s` } : {}),
