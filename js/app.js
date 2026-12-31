@@ -37,6 +37,7 @@ import { autoBackup, offerRestore } from "./backup.js";
 import { watchGames, checkGameInvite } from "./games.js";
 import { startE2ee, checkE2eePrompts, decDoc, decLocation, isEnc, LOCKED, MSG_FIELDS } from "./e2ee.js";
 import { applyScreenPolicy } from "./screenguard.js";
+import { checkFestival } from "./festivals.js";
 import { checkThoughts, resetThoughts, setPendingThoughts } from "./thinking.js";
 import { checkSleep, resetSleep } from "./sleep.js";
 import "./search.js";
@@ -667,6 +668,7 @@ const lastHtml = {};
 hooks.render = function render() {
   if (!state.user) return;
   checkThoughts();
+  checkFestival();
   const v = state.view;
   document.body.dataset.view = v;
   const isChat = v === "chat";
