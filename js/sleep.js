@@ -4,18 +4,52 @@
 //  • When you open the app again after a real sleep (2 h or more), you're woken up automatically and your
 //    person gets "☀️ … is awake. Good morning!". Opened sooner (couldn't sleep?) → a "☀️ I'm awake" button.
 //  • Calling someone who is asleep asks first.
-//  • Stored in your own presence/{uid} document (sleep: { on, at, wokeAt, note }), no new collection.
+// Firestore shares the mode and a random session ID. Exact times travel by push and stay on each phone.
 import { doc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   db, state, uid, esc, toast, myName, partnerName, actions, openModal, confirmDialog, fmtTime, $, scheduleRender
 } from "./core.js";
-import { notifyPartner } from "./notify.js";
+import { pushPartner } from "./notify.js";
 
 export const AUTO_WAKE_MS = 2 * 3600e3;    // asleep at least this long → opening the app = good morning
 const WOKE_SHOWN_MS = 3 * 3600e3;          // "woke up at 7:10" stays on Home this long
 const NOTE_MAX = 120;
 
-const sleepOf = id => state.presence?.[id]?.sleep || null;
+function clockKey(recipient, sender, session) {
+  return JSON.stringify(["asaumi.sleep", recipient, sender, session]);
+}
+function saveClock(recipient, sender, session, time) {
+  if (!recipient || !sender || !session || !Number.isFinite(time) || time <= 0) return;
+  localStorage.setItem(clockKey(recipient, sender, session), String(time));
+}
+window.addEventListener("asaumi-sleep-clock", event => {
+  const { sleepTo, sleepFrom, sleepSession, sleepTime } = event.detail;
+  try {
+    saveClock(sleepTo, sleepFrom, sleepSession, Number(sleepTime));
+    if (uid() === sleepTo) scheduleRender();
+  } catch { /* A phone with storage disabled can still show sleep mode. */ }
+});
+function sleepOf(id) {
+  const s = state.presence?.[id]?.sleep;
+  if (!s || !s.session) return s || null; // older app versions
+  let time = null;
+  try { time = Number(localStorage.getItem(clockKey(uid(), id, s.session))) || null; } catch {}
+  return { ...s, at: s.on ? time : null, wokeAt: s.on ? null : time };
+}
+async function changeSleep(on, note, body, notify = true) {
+  const from = uid(), to = state.partner?.uid;
+  const session = crypto.randomUUID(), time = Date.now();
+  saveClock(from, from, session, time);
+  await setDoc(doc(db, "presence", from), { sleep: { on, session, note } }, { mergeFields: ["sleep"] });
+  if (notify && to) pushPartner({ body, page: "home", tag: "sleep",
+    sleepClock: { sleepTo: to, sleepFrom: from, sleepSession: session, sleepTime: String(time) } });
+}
+function since(at, now) {
+  if (!at) return "";
+  const minutes = Math.max(0, Math.floor((now - at) / 60000));
+  const elapsed = minutes < 60 ? minutes + "m" : Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+  return " since " + fmtTime(new Date(at)) + " · " + elapsed;
+}
 export const isSleeping = id => !!sleepOf(id)?.on;
 export const sleepingSince = id => (isSleeping(id) ? sleepOf(id).at : null);
 
@@ -23,15 +57,15 @@ export const sleepingSince = id => (isSleeping(id) ? sleepOf(id).at : null);
 export function sleepStatus(id, online) {
   const s = sleepOf(id);
   if (!s?.on) return null;
-  return online ? "Online · sleep mode 😴" : `Sleeping 😴 since ${fmtTime(new Date(s.at))}`;
+  return "Sleeping 😴" + since(s.at, Date.now());
 }
 
 // one line under the greeting on Home (pure: exported for the tests)
 export function sleepLine({ me, partner, now = Date.now(), partnerLabel = "Your person" }) {
   if (me?.on) {
-    return { kind: "me-asleep", text: `😴 You're in sleep mode since ${fmtTime(new Date(me.at))}`, button: "☀️ I'm awake" };
+    return { kind: "me-asleep", text: `😴 You're in sleep mode${since(me.at, now)}`, button: "☀️ I'm awake" };
   }
-  if (partner?.on) return { kind: "partner-asleep", text: `😴 ${partnerLabel} is sleeping since ${fmtTime(new Date(partner.at))} · sleep well 💜` };
+  if (partner?.on) return { kind: "partner-asleep", text: `😴 ${partnerLabel} is sleeping${since(partner.at, now)} · sleep well 💜` };
   if (partner?.wokeAt && now - partner.wokeAt < WOKE_SHOWN_MS) {
     return { kind: "partner-woke", text: `☀️ ${partnerLabel} woke up at ${fmtTime(new Date(partner.wokeAt))}` };
   }
@@ -69,8 +103,7 @@ async function goodNight() {
     const note = (input.value || "").trim().slice(0, NOTE_MAX);
     m.close();
     try {
-      await setDoc(doc(db, "presence", uid()), { sleep: { on: true, at: Date.now(), wokeAt: null, note: note || null } }, { merge: true });
-      notifyPartner("goodnight", `🌙 ${myName()} is going to sleep. Good night!${note ? ` “${note}”` : ""}`);
+      await changeSleep(true, note || null, `🌙 ${myName()} is going to sleep. Good night!${note ? ` “${note}”` : ""}`);
       toast(`Good night 😴 ${partnerName()} has been told`);
       scheduleRender();
     } catch (err) {
@@ -87,9 +120,7 @@ async function wakeUp({ auto = false } = {}) {
   if (!s?.on || waking) return;
   waking = true;
   try {
-    await setDoc(doc(db, "presence", uid()), { sleep: { on: false, at: s.at, wokeAt: Date.now(), note: null } }, { merge: true });
-    // a quick "couldn't sleep" undo doesn't need a good morning
-    if (auto || Date.now() - s.at >= 30 * 60e3) notifyPartner("goodmorning", `☀️ ${myName()} is awake. Good morning!`);
+    await changeSleep(false, null, `☀️ ${myName()} is awake. Good morning!`, auto || (s.at && Date.now() - s.at >= 30 * 60e3));
     if (auto) showMorning();
     else toast("☀️ You're awake");
     scheduleRender();
@@ -122,7 +153,7 @@ let partnerSeen = null; // last partner sleep change shown on this phone
 export function checkSleep() {
   // me: opened the app after a real sleep → good morning
   const mine = sleepOf(uid());
-  if (mine?.on && !document.hidden && !state.locked && Date.now() - mine.at >= AUTO_WAKE_MS) wakeUp({ auto: true });
+  if (mine?.on && mine.at && !document.hidden && !state.locked && Date.now() - mine.at >= AUTO_WAKE_MS) wakeUp({ auto: true });
 
   // partner: show a soft card when they go to sleep / wake up while my app is open
   const p = state.partner;
@@ -155,7 +186,7 @@ export async function okToCall() {
   if (!p || !isSleeping(p.uid)) return true;
   return confirmDialog({
     icon: "😴", title: `${partnerName()} is sleeping`,
-    text: `They went to sleep at ${fmtTime(new Date(sleepingSince(p.uid)))}. Call anyway?`, ok: "Call anyway"
+    text: `They are sleeping${since(sleepingSince(p.uid), Date.now())}. Call anyway?`, ok: "Call anyway"
   });
 }
 
